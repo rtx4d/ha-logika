@@ -16,7 +16,7 @@ from homeassistant.util import dt as dt_util
 
 from . import LogikaConfigEntry
 from .const import CONF_DEVICE_SERIAL, CONF_DISABLE_ZERO, CONF_SHOW_TAG_NAMES, DOMAIN
-from .coordinator import LogikaCoordinator
+from .coordinator import DEVICE_CARD_TAGS, LogikaCoordinator
 from .entity import LogikaEntity
 from .logika_proto import Tag
 from .logika_proto.devices import KIND_INFO, KIND_PARAMETER, KIND_TOTAL
@@ -93,7 +93,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: LogikaConfigEntry,
     coordinator: LogikaCoordinator = entry.runtime_data
     entities: list[SensorEntity] = []
     keys = {t.key for t in coordinator.tags}
+    ent_reg = er.async_get(hass)
+    serial = entry.data.get(CONF_DEVICE_SERIAL) or entry.entry_id
+    for tag in coordinator.device.all_tags():
+        # serial number / firmware are shown on the device card: drop older duplicate sensors
+        if tag.tagdef.name in DEVICE_CARD_TAGS:
+            uid = f"{coordinator.device.key}_{serial}_{tag.key}"
+            if old_id := ent_reg.async_get_entity_id("sensor", DOMAIN, uid):
+                ent_reg.async_remove(old_id)
     for tag in coordinator.tags:
+        if tag.tagdef.name in DEVICE_CARD_TAGS:
+            continue
         if tag.tagdef.std_var == "NS" or tag.tagdef.name in ("НС", "ДС"):
             entities.append(LogikaFlagsSensor(coordinator, tag))
         elif not _is_service(tag):
@@ -102,8 +112,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: LogikaConfigEntry,
         if f"{ch}.Д" in keys and (f"{ch}.Т" in keys or f"{ch}.T" in keys):
             entities.append(LogikaClockDriftSensor(coordinator, ch))
         # the former "device time" timestamp sensor wrote a DB row on every poll: drop it
-        ent_reg = er.async_get(hass)
-        old_uid = f"{coordinator.device.key}_{entry.data.get(CONF_DEVICE_SERIAL) or entry.entry_id}_{ch}.clock"
+        old_uid = f"{coordinator.device.key}_{serial}_{ch}.clock"
         if old_id := ent_reg.async_get_entity_id("sensor", DOMAIN, old_uid):
             ent_reg.async_remove(old_id)
     async_add_entities(entities)

@@ -19,6 +19,9 @@ from .logika_proto import (DeviceInfo, LogikaError, LogikaLink, MeterDriver, Tag
                            create_transport, get_device)
 from .logika_proto.devices import KIND_INFO
 
+# read once for the device card, not polled as sensors
+DEVICE_CARD_TAGS = {"serial", "devInfo"}
+
 _LOGGER = logging.getLogger(__name__)
 
 
@@ -107,8 +110,9 @@ class LogikaCoordinator(DataUpdateCoordinator[dict[str, TagValue]]):
             if not self.config_entry.options.get(CONF_TAGS):
                 # automatic mode: drop tags that the device reports as "no data" (unused inputs)
                 probe = await driver.read_tags(tags)
-                tags = [t for t in tags if probe[t.key].value is not None
-                        or t.tagdef.std_var == "NS" or t.tagdef.kind == KIND_INFO]
+                tags = [t for t in tags if (probe[t.key].value is not None
+                        or t.tagdef.std_var == "NS" or t.tagdef.kind == KIND_INFO)
+                        and t.tagdef.name not in DEVICE_CARD_TAGS]
             self.tags = tags
         except LogikaError as err:
             raise UpdateFailed(f"setup failed: {err}") from err
