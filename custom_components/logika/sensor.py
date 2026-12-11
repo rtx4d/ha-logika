@@ -9,18 +9,20 @@ from typing import Any
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
 from homeassistant.const import (EntityCategory, UnitOfEnergy, UnitOfMass, UnitOfPressure,
                                  UnitOfTemperature, UnitOfTime, UnitOfVolume, UnitOfVolumeFlowRate)
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 
 from . import LogikaConfigEntry
-from .const import CONF_DISABLE_ZERO, CONF_SHOW_TAG_NAMES
+from .const import CONF_DEVICE_SERIAL, CONF_DISABLE_ZERO, CONF_SHOW_TAG_NAMES, DOMAIN
 from .coordinator import LogikaCoordinator
 from .entity import LogikaEntity
 from .logika_proto import Tag
 from .logika_proto.devices import KIND_INFO, KIND_PARAMETER, KIND_TOTAL
 
 PARALLEL_UPDATES = 0
+DRIFT_HYSTERESIS = 3  # seconds
 
 
 @dataclass(frozen=True)
@@ -98,7 +100,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: LogikaConfigEntry,
             entities.append(LogikaTagSensor(coordinator, tag))
     for ch in {t.channel_name for t in coordinator.tags}:
         if f"{ch}.Д" in keys and (f"{ch}.Т" in keys or f"{ch}.T" in keys):
-            entities.append(LogikaClockSensor(coordinator, ch))
+            entities.append(LogikaClockDriftSensor(coordinator, ch))
+        # the former "device time" timestamp sensor wrote a DB row on every poll: drop it
+        ent_reg = er.async_get(hass)
+        old_uid = f"{coordinator.device.key}_{entry.data.get(CONF_DEVICE_SERIAL) or entry.entry_id}_{ch}.clock"
+        if old_id := ent_reg.async_get_entity_id("sensor", DOMAIN, old_uid):
+            ent_reg.async_remove(old_id)
     async_add_entities(entities)
 
 
@@ -240,27 +247,46 @@ class LogikaFlagsSensor(LogikaEntity, SensorEntity):
         return {"count": len(active), "active": active, "tag": self.tag.key}
 
 
-class LogikaClockSensor(LogikaEntity, SensorEntity):
-    _attr_device_class = SensorDeviceClass.TIMESTAMP
+class LogikaClockDriftSensor(LogikaEntity, SensorEntity):
+    """Device clock offset vs. the time the value was read (+ = device is ahead).
+
+    The state only moves when the offset changes by more than DRIFT_HYSTERESIS seconds,
+    so polling jitter does not produce a new database row on every poll.
+    """
+
+    _attr_device_class = SensorDeviceClass.DURATION
+    _attr_native_unit_of_measurement = UnitOfTime.SECONDS
+    _attr_state_class = SensorStateClass.MEASUREMENT
     _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_suggested_display_precision = 0
 
     def __init__(self, coordinator: LogikaCoordinator, channel: str) -> None:
-        super().__init__(coordinator, f"{channel}.clock")
+        super().__init__(coordinator, f"{channel}.clock_drift")
         self._ch = channel
-        self.entity_id = f"sensor.{self._object_id('clock')}"
-        self._attr_name = "Время прибора"
+        self.entity_id = f"sensor.{self._object_id('clock_drift')}"
+        self._attr_name = "Расхождение часов прибора"
+        self._drift: int | None = None
+        self._update_drift()
 
-    @property
-    def native_value(self) -> datetime | None:
+    def _update_drift(self) -> None:
         c = self.coordinator
-        t = c.tag_value(f"{self._ch}.Т")
-        if t is None:
-            t = c.tag_value(f"{self._ch}.T")
-        return parse_device_clock(c.tag_value(f"{self._ch}.Д"), t)
+        date_tv = (c.data or {}).get(f"{self._ch}.Д")
+        time_tv = (c.data or {}).get(f"{self._ch}.Т") or (c.data or {}).get(f"{self._ch}.T")
+        if date_tv is None or time_tv is None:
+            return
+        dev = parse_device_clock(date_tv.value, time_tv.value)
+        if dev is None:
+            return
+        read_at = time_tv.timestamp.replace(tzinfo=dev.tzinfo)  # local time of the read
+        drift = round((dev - read_at).total_seconds())
+        if self._drift is None or abs(drift - self._drift) > DRIFT_HYSTERESIS:
+            self._drift = drift
+
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        self._update_drift()
+        super()._handle_coordinator_update()
 
     @property
-    def extra_state_attributes(self) -> dict[str, Any]:
-        v = self.native_value
-        if v is None:
-            return {}
-        return {"drift_seconds": round((v - dt_util.now()).total_seconds())}
+    def native_value(self) -> int | None:
+        return self._drift
