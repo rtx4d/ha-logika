@@ -1,0 +1,83 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect a Logika meter",
+        "menu_options": {
+          "tcp": "TCP",
+          "udp": "UDP",
+          "serial": "Serial port (RS-232/RS-485/USB)"
+        }
+      },
+      "tcp": {
+        "title": "TCP connection",
+        "description": "Address of the interface converter (Ethernet-RS232/485 gateway) or the meter.",
+        "data": {
+          "host": "Host",
+          "port": "Port",
+          "protocol": "Protocol",
+          "nt": "Network address NT (if there is more than one device on the line)",
+          "timeout": "Response timeout (seconds)",
+          "disable_zero": "Disable sensors reading zero",
+          "show_tag_names": "Show parameter designations in names (t1, НС, СТ1, Ти…)"
+        }
+      },
+      "udp": {
+        "title": "UDP connection",
+        "description": "Address of the interface converter (Ethernet-RS232/485 gateway) or the meter.",
+        "data": {
+          "host": "Host",
+          "port": "Port",
+          "protocol": "Protocol",
+          "nt": "Network address NT (if there is more than one device on the line)",
+          "timeout": "Response timeout (seconds)",
+          "disable_zero": "Disable sensors reading zero",
+          "show_tag_names": "Show parameter designations in names (t1, НС, СТ1, Ти…)"
+        }
+      },
+      "serial": {
+        "title": "Serial port",
+        "description": "Local port (/dev/ttyUSB0) or pyserial URL (rfc2217://host:port, socket://host:port).",
+        "data": {
+          "serial_url": "Port",
+          "baudrate": "Baud rate",
+          "protocol": "Protocol",
+          "nt": "Network address NT (if there is more than one device on the line)",
+          "timeout": "Response timeout (seconds)",
+          "disable_zero": "Disable sensors reading zero",
+          "show_tag_names": "Show parameter designations in names (t1, НС, СТ1, Ти…)"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Meter does not answer or is not supported",
+      "unknown": "Unexpected error"
+    },
+    "abort": {
+      "already_configured": "This meter is already configured"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Polling options",
+        "description": "If the tag list is empty, realtime values, totals and alarms are polled automatically (unused inputs are skipped).",
+        "data": {
+          "scan_interval": "Scan interval (seconds)",
+          "tags": "Tags to poll",
+          "disable_zero": "Disable sensors currently reading zero",
+          "show_tag_names": "Show parameter designations in names (t1, НС, СТ1, Ти…)"
+        }
+      }
+    }
+  },
+  "selector": {
+    "protocol": {
+      "options": {
+        "auto": "Auto-detect",
+        "m4": "M4 / RSbus (СПТ94x, СПГ74x, ЛГК410)",
+        "spbus": "СПСеть / SPBus (СПТ96x, СПГ76x, СПЕ54x)"
+      }
+    }
+  }
+}

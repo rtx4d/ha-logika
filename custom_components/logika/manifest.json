@@ -1,0 +1,15 @@
+{
+  "domain": "logika",
+  "name": "Logika (НПФ Логика)",
+  "codeowners": [
+    "@rtx4d"
+  ],
+  "config_flow": true,
+  "dependencies": [],
+  "documentation": "https://github.com/rtx4d/ha-logika",
+  "integration_type": "device",
+  "iot_class": "local_polling",
+  "issue_tracker": "https://github.com/rtx4d/ha-logika/issues",
+  "requirements": [],
+  "version": "0.1.0"
+}
